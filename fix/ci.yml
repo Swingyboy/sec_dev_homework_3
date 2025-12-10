@@ -1,0 +1,51 @@
+name: CI
+on: [push]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v3
+
+      # -----------------------------
+      # 1. Secret scanning (Gitleaks)
+      # -----------------------------
+      - name: Gitleaks Scan
+        uses: gitleaks/gitleaks-action@v2
+        with:
+          args: detect --source . --no-banner
+
+      # -----------------------------
+      # 2. SAST (Semgrep)
+      # -----------------------------
+      - name: Run Semgrep
+        uses: returntocorp/semgrep-action@v1
+        with:
+          config: p/ci
+
+      # -----------------------------
+      # 3. Build container
+      # -----------------------------
+      - name: Build Docker image
+        run: docker build -t user-api:${{ github.sha }} .
+
+      # -----------------------------
+      # 4. SBOM generation (Syft)
+      # -----------------------------
+      - name: Generate SBOM
+        uses: anchore/syft-action@v0.14.0
+        with:
+          image: user-api:${{ github.sha }}
+          output-file: sbom.json
+
+      # -----------------------------
+      # 5. Vulnerability scan (Trivy)
+      # -----------------------------
+      - name: Scan Docker image
+        uses: aquasecurity/trivy-action@0.20.0
+        with:
+          image-ref: user-api:${{ github.sha }}
+          format: table
+          exit-code: 1
